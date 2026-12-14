@@ -31,7 +31,15 @@ Shortcuts tab -> "Edit" to change one, "+" to add one. Each shortcut is a key co
 - Some phones/ROMs disable the HID device profile; the Connect screen will show an error.
 
 ## Build on GitHub Actions
-1. Push this project to a GitHub repository (`local.properties` is git-ignored, so it is not uploaded).
-2. Open the repo's **Actions** tab. The "Build Bridge_BT" workflow runs on every push, or run it by hand with **Run workflow**.
-3. When it finishes, open the run and download the **Bridge_BT-debug-apk** artifact (a zip containing `app-debug.apk`).
-4. Unzip it and install the APK on your phone (allow installs from unknown sources).
+Workflow: `.github/workflows/android.yml` (adapted from the ARDROID2 template).
+
+1. Push the whole project to GitHub (make sure `.github/`, `app/`, `gradle/` are at the repo root; `local.properties` is git-ignored).
+2. **Actions -> Build Bridge_BT Debug APK** runs on every push, or use **Run workflow**.
+3. Download the **Bridge_BT-debug-apk** artifact (or the APK from the repo's **Releases** page) and install `app-debug.apk`.
+
+What the workflow does: prepares a debug keystore, accepts SDK licences, runs the exact Gradle version from
+`gradle-wrapper.properties` (8.9) on JDK 17, builds with an auto-increasing versionCode, verifies the APK
+(package id, version, signature), and prints the last 80 Gradle log lines in the run summary if the build fails.
+
+Optional: to keep the same signing key across runs (so new APKs install over old ones), add repo secret
+`DEBUG_KEYSTORE_BASE64` (base64 of your debug.keystore). Without it, each run uses a fresh key.
