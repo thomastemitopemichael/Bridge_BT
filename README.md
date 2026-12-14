@@ -13,6 +13,12 @@ using the platform `BluetoothHidDevice` profile (Android 9 / API 28+).
 2. Tap "Discoverable", then on the computer: Bluetooth settings -> add device -> choose the phone.
    (Or pick an already-paired computer from the list and tap Connect.)
 3. Keyboard / Touchpad / Shortcuts tabs now control the computer.
+   The Bluetooth icon (top right in portrait, top of the side rail in landscape) opens the Connect screen.
+
+## Keyboard
+Full QWERTY with F-row, nav row and arrows. Shift/Ctrl/Alt/Win: tap = next key only, long-press = lock, tap again = off;
+long-press Win = send Win alone. Rotate button switches portrait/landscape; "Phone kbd" uses the phone's own keyboard.
+All colors/sizes: `ui/Theme.kt`.
 
 ## Shortcuts
 Shortcuts tab -> "Edit" to change one, "+" to add one. Each shortcut is a key combo
@@ -24,7 +30,7 @@ Shortcuts tab -> "Edit" to change one, "+" to add one. Each shortcut is a key co
 - `hid/HidBridge.kt` - API the UI calls to send keys / mouse / media
 - `hid/Keys.kt` - HID usage tables and US-layout char mapping
 - `Shortcuts.kt` - editable shortcut model, defaults, persistence
-- `ui/` - Connect, Keyboard, Touchpad, Shortcuts screens
+- `ui/` - Connect, Keyboard (QwertyKeyboard.kt), Touchpad, Shortcuts screens; Theme.kt holds style tokens
 
 ## Notes
 - Typing assumes the computer uses a US keyboard layout.
