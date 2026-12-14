@@ -8,14 +8,35 @@ android {
     namespace = "com.mikedev.bridgebt"
     compileSdk = 34
 
+    // CI passes -PbridgeVersionCode / -PbridgeVersionName (see .github/workflows/android.yml)
+    val resolvedVersionCode = providers.gradleProperty("bridgeVersionCode")
+        .orElse(providers.environmentVariable("BRIDGE_VERSION_CODE"))
+        .map { it.toIntOrNull()?.coerceAtLeast(1) ?: 1 }
+        .getOrElse(1)
+    val resolvedVersionName = providers.gradleProperty("bridgeVersionName")
+        .orElse(providers.environmentVariable("BRIDGE_VERSION_NAME"))
+        .map { it.ifBlank { "1.0.0" } }
+        .getOrElse("1.0.0")
+
     defaultConfig {
         applicationId = "com.mikedev.bridgebt"
         // BluetoothHidDevice (acting as a keyboard/mouse) exists from API 28.
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         vectorDrawables.useSupportLibrary = true
+    }
+
+    // Stable debug key prepared by CI (debug.keystore in the repo root). Falls back to the
+    // default Android debug key when the file is absent (e.g. local Android Studio builds).
+    signingConfigs {
+        create("ciDebug") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -30,6 +51,9 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            if (file("${rootDir}/debug.keystore").exists()) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
         }
     }
 
