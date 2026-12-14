@@ -2,6 +2,23 @@ package com.mikedev.bridgebt
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import com.mikedev.bridgebt.ui.BridgeTheme
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -47,15 +64,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val dark = isSystemInDarkTheme()
-            val ctx = LocalContext.current
-            val scheme = when {
-                Build.VERSION.SDK_INT >= 31 ->
-                    if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-                dark -> darkColorScheme()
-                else -> lightColorScheme()
-            }
-            MaterialTheme(colorScheme = scheme) { App() }
+            BridgeTheme { App() }
         }
     }
 }
@@ -93,41 +102,101 @@ fun App() {
     }
     val stopService = { ctx.stopService(Intent(ctx, HidService::class.java)); Unit }
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Default.Bluetooth, null) }, label = { Text("Connect") }
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Default.Keyboard, null) }, label = { Text("Keyboard") }
-                )
-                NavigationBarItem(
-                    selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(Icons.Default.Mouse, null) }, label = { Text("Touchpad") }
-                )
-                NavigationBarItem(
-                    selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(Icons.Default.Apps, null) }, label = { Text("Shortcuts") }
-                )
+    var showConnect by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showConnect) { showConnect = false }
+
+    if (showConnect) {
+        // Connect lives on its own screen, reached from the Bluetooth icon on the main screen.
+        Scaffold(
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { showConnect = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Text("Connect", style = MaterialTheme.typography.titleLarge)
+                }
             }
-        }
-    ) { padding ->
-        val m = Modifier.padding(padding)
-        when (tab) {
-            0 -> ConnectScreen(
+        ) { padding ->
+            ConnectScreen(
                 state = state,
                 permissionsGranted = granted,
                 onRequestPermissions = requestPermissions,
                 onStart = startService,
                 onStop = stopService,
-                modifier = m,
+                modifier = Modifier.padding(padding),
             )
-            1 -> KeyboardScreen(m)
-            2 -> TouchpadScreen(m)
-            else -> ShortcutsScreen(m)
+        }
+        return
+    }
+
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val tabs = listOf(
+        Triple("Keyboard", Icons.Default.Keyboard, 0),
+        Triple("Touchpad", Icons.Default.Mouse, 1),
+        Triple("Shortcuts", Icons.Default.Apps, 2),
+    )
+
+    // Small navigator: Bluetooth icon, tinted by connection state.
+    val connectedColor = Color(0xFF2E7D32)
+    val navigator: @Composable () -> Unit = {
+        IconButton(onClick = { showConnect = true }) {
+            Icon(
+                Icons.Default.Bluetooth,
+                contentDescription = "Connect",
+                tint = when {
+                    state.hostName != null -> connectedColor
+                    state.registered -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (!landscape) NavigationBar {
+                tabs.forEach { (label, icon, i) ->
+                    NavigationBarItem(
+                        selected = tab == i, onClick = { tab = i },
+                        icon = { Icon(icon, null) }, label = { Text(label) },
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Row(Modifier.padding(padding).fillMaxSize()) {
+            if (landscape) NavigationRail(header = { navigator() }) {
+                tabs.forEach { (label, icon, i) ->
+                    NavigationRailItem(
+                        selected = tab == i, onClick = { tab = i },
+                        icon = { Icon(icon, null) }, label = { Text(label) },
+                    )
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (!landscape) Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text("Bridge_BT", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            state.hostName?.let { "Connected to $it" } ?: "Not connected",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    navigator()
+                }
+                when (tab) {
+                    0 -> KeyboardScreen(Modifier.weight(1f))
+                    1 -> TouchpadScreen(Modifier.weight(1f))
+                    else -> ShortcutsScreen(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
