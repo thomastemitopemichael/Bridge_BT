@@ -40,9 +40,13 @@ object HidDescriptor {
     )
 
     fun keyboardReport(mods: Int, usage: Int): ByteArray =
+        keyboardReport(mods, if (usage == 0) emptyList() else listOf(usage))
+
+    /** Up to 6 simultaneously held keys (boot-protocol style report). */
+    fun keyboardReport(mods: Int, usages: List<Int>): ByteArray =
         ByteArray(8).also {
             it[0] = mods.toByte()
-            it[2] = usage.toByte()
+            usages.take(6).forEachIndexed { i, u -> it[2 + i] = u.toByte() }
         }
 
     fun mouseReport(buttons: Int, dx: Int, dy: Int, wheel: Int): ByteArray = byteArrayOf(

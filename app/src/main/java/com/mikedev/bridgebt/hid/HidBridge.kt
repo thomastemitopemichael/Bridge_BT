@@ -55,6 +55,40 @@ object HidBridge {
         }
     }
 
+    // Held-key state; only touched on the single sender thread.
+    private val heldKeys = LinkedHashSet<Int>()
+    private var heldMods = 0
+
+    /** Key goes down and stays down until [keyUp] (the host handles auto-repeat). */
+    fun keyDown(usage: Int, mods: Int = 0) {
+        scope.launch {
+            heldKeys.add(usage)
+            heldMods = heldMods or mods
+            sendHeld()
+        }
+    }
+
+    fun keyUp(usage: Int) {
+        scope.launch {
+            heldKeys.remove(usage)
+            if (heldKeys.isEmpty()) heldMods = 0
+            sendHeld()
+        }
+    }
+
+    /** Release everything (call when the keyboard leaves the screen). */
+    fun releaseAll() {
+        scope.launch {
+            heldKeys.clear()
+            heldMods = 0
+            sendHeld()
+        }
+    }
+
+    private fun sendHeld() {
+        send(HidDescriptor.ID_KEYBOARD, HidDescriptor.keyboardReport(heldMods, heldKeys.toList()))
+    }
+
     /** Press and release a media key (volume, play/pause, ...). */
     fun pressConsumer(usage: Int) {
         scope.launch {
