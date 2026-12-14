@@ -14,8 +14,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        env:
+          # This repo uses the SHA-256 git object format; checkout's local
+          # "git init" defaults to SHA-1 and fails with "mismatched algorithms".
+          GIT_DEFAULT_HASH: sha256
         with:
-          # Fetch the branch by name instead of a pinned commit hash
           ref: ${{ github.ref }}
 
       - name: Remove machine-specific local.properties (Windows SDK path breaks CI)
