@@ -1,6 +1,16 @@
 package com.mikedev.bridgebt.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,7 +41,7 @@ import com.mikedev.bridgebt.hid.Mod
 private const val SENTINEL = "​"
 
 @Composable
-fun KeyboardScreen(modifier: Modifier = Modifier) {
+private fun PhoneKeyboardPane(modifier: Modifier = Modifier) {
     var ctrl by remember { mutableStateOf(false) }
     var shift by remember { mutableStateOf(false) }
     var alt by remember { mutableStateOf(false) }
@@ -117,4 +127,34 @@ private fun KeyButton(name: String, modifier: Modifier, onKey: (String) -> Unit)
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
     ) { Text(name, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+}
+
+/** Keyboard tab: full QWERTY by default, or the phone's own keyboard via a text field. */
+@Composable
+fun KeyboardScreen(modifier: Modifier = Modifier) {
+    var phoneMode by remember { mutableStateOf(false) }
+    val activity = LocalContext.current as? Activity
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !phoneMode, onClick = { phoneMode = false }, label = { Text("Full keys") })
+                FilterChip(selected = phoneMode, onClick = { phoneMode = true }, label = { Text("Phone kbd") })
+            }
+            IconButton(onClick = {
+                val landscape = activity?.resources?.configuration?.orientation ==
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                activity?.requestedOrientation =
+                    if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }) { Icon(Icons.Default.ScreenRotation, contentDescription = "Rotate") }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (phoneMode) PhoneKeyboardPane(Modifier.fillMaxSize()) else QwertyKeyboard()
+        }
+    }
 }
