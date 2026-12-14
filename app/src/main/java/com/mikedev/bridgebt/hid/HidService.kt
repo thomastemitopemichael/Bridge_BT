@@ -134,7 +134,7 @@ class HidService : Service() {
                 else -> null
             }
             if (data != null) hid?.replyReport(device, type, id, data)
-            else hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_REPORT_ID)
+            else hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
         }
 
         override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
