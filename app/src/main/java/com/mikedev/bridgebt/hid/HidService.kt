@@ -18,6 +18,15 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.mikedev.bridgebt.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import com.mikedev.bridgebt.MainActivity
 import com.mikedev.bridgebt.R
 
@@ -42,6 +51,8 @@ class HidService : Service() {
     private var hid: BluetoothHidDevice? = null
     private var host: BluetoothDevice? = null
     private var adapter: BluetoothAdapter? = null
+    private var ble: BleHidServer? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,12 +61,22 @@ class HidService : Service() {
         HidBridge.service = this
         HidBridge.state.value = HidState(serviceRunning = true)
         startInForeground()
+        scope.launch {
+            HidBridge.state.map { Pair(it.hostName, it.registered) }.distinctUntilChanged().collect {
+                updateNotification()
+            }
+        }
         adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val a = adapter
         if (a == null || !a.isEnabled) {
             HidBridge.state.value = HidBridge.state.value.copy(error = "Bluetooth is off or unavailable")
             return
         }
+        if (AppSettings.get(this).connectionMode == AppSettings.MODE_BLE) startBle(a) else startClassic(a)
+        refreshBonded()
+    }
+
+    private fun startClassic(a: BluetoothAdapter) {
         val ok = try {
             a.getProfileProxy(this, profileListener, BluetoothProfile.HID_DEVICE)
         } catch (e: SecurityException) {
@@ -66,7 +87,30 @@ class HidService : Service() {
                 error = "This device does not support the Bluetooth HID device profile"
             )
         }
-        refreshBonded()
+    }
+
+    private fun startBle(a: BluetoothAdapter) {
+        val server = BleHidServer(
+            this, a,
+            onReady = { HidBridge.state.update { it.copy(registered = true, error = null) } },
+            onError = { msg -> HidBridge.state.update { it.copy(error = msg) } },
+            onHost = { d ->
+                HidBridge.state.update {
+                    if (d == null) it.copy(hostName = null, hostAddress = null)
+                    else it.copy(hostName = safeName(d), hostAddress = d.address)
+                }
+            },
+        )
+        ble = server
+        server.start()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DISCONNECT -> disconnectHost()
+            ACTION_QUIT -> stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
     private val profileListener = object : BluetoothProfile.ServiceListener {
@@ -156,12 +200,17 @@ class HidService : Service() {
     }
 
     fun connectTo(address: String) {
-        val h = hid ?: return
         val device = try {
             adapter?.getRemoteDevice(address)
         } catch (e: IllegalArgumentException) {
             null
         } ?: return
+        val server = ble
+        if (server != null) {
+            server.connect(device)
+            return
+        }
+        val h = hid ?: return
         try {
             h.connect(device)
         } catch (e: SecurityException) {
@@ -170,6 +219,11 @@ class HidService : Service() {
     }
 
     fun disconnectHost() {
+        val server = ble
+        if (server != null) {
+            server.disconnect()
+            return
+        }
         val h = hid ?: return
         val d = host ?: return
         try {
@@ -179,6 +233,8 @@ class HidService : Service() {
     }
 
     fun send(reportId: Int, data: ByteArray): Boolean {
+        val server = ble
+        if (server != null) return server.send(reportId, data)
         val h = hid ?: return false
         val d = host ?: return false
         return try {
@@ -196,28 +252,51 @@ class HidService : Service() {
 
     // ---- Foreground notification ----
 
+    private fun buildNotification(): Notification {
+        val st = HidBridge.state.value
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        fun action(name: String, code: Int) = PendingIntent.getService(
+            this, code, Intent(this, HidService::class.java).setAction(name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val title = when {
+            st.hostName != null -> "Connected to ${st.hostName}"
+            st.registered -> "Ready - waiting for a computer"
+            else -> "Bridge_BT is starting"
+        }
+        val b = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText("Your phone can act as a Bluetooth keyboard and mouse")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        if (st.hostName != null) b.addAction(R.drawable.ic_stat, "Disconnect", action(ACTION_DISCONNECT, 1))
+        b.addAction(R.drawable.ic_stat, "Quit", action(ACTION_QUIT, 2))
+        return b.build()
+    }
+
+    private fun updateNotification() {
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
+    }
+
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Bluetooth keyboard & mouse", NotificationManager.IMPORTANCE_LOW)
         )
-        val pi = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val n: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Bridge_BT is running")
-            .setContentText("Your phone can act as a Bluetooth keyboard and mouse")
-            .setContentIntent(pi)
-            .setOngoing(true)
-            .build()
         ServiceCompat.startForeground(
-            this, NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            this, NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         )
     }
 
     override fun onDestroy() {
+        scope.cancel()
+        ble?.stop()
+        ble = null
         try {
             hid?.unregisterApp()
             adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid)
@@ -233,5 +312,7 @@ class HidService : Service() {
     private companion object {
         const val CHANNEL = "hid"
         const val NOTIF_ID = 1
+        const val ACTION_DISCONNECT = "com.mikedev.bridgebt.action.DISCONNECT"
+        const val ACTION_QUIT = "com.mikedev.bridgebt.action.QUIT"
     }
 }

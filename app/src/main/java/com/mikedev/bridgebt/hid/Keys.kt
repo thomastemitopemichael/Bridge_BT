@@ -6,6 +6,7 @@ object Mod {
     const val SHIFT = 0x02
     const val ALT = 0x04
     const val GUI = 0x08 // Windows / Command / Super
+    const val ALTGR = 0x40 // right Alt
 }
 
 /** HID usage tables: keyboard page (0x07) and consumer page (0x0C). */
