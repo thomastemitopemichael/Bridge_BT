@@ -174,7 +174,7 @@ private fun ScrollStrip(modifier: Modifier, scrollSpeed: Float, invert: Boolean)
                     val steps = acc[0].toInt()
                     if (steps != 0) {
                         HidBridge.mouseScroll(steps)
-                        acc[0] -= steps
+                        acc[0] = acc[0] - steps.toFloat()
                     }
                 }
             },
