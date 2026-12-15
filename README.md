@@ -16,9 +16,20 @@ using the platform `BluetoothHidDevice` profile (Android 9 / API 28+).
    The Bluetooth icon (top right in portrait, top of the side rail in landscape) opens the Connect screen.
 
 ## Keyboard
-Full QWERTY with F-row, nav row and arrows. Shift/Ctrl/Alt/Win: tap = next key only, long-press = lock, tap again = off;
-long-press Win = send Win alone. Rotate button switches portrait/landscape; "Phone kbd" uses the phone's own keyboard.
-All colors/sizes: `ui/Theme.kt`.
+Keyboard tab has three modes (icons, top left): full PC keyboard, phone keyboard, and a text field
+(compose then Send; has a Password mode with show/hide). Also: paste clipboard text, voice typing, rotate, full screen.
+The PC keyboard follows the reference layout (Esc/F-row, number row, QWERTY, Shift row with arrow, bottom row with Alt Gr and Enter).
+Shift/Ctrl/Alt/Alt Gr/Win: tap = next key only, long-press = lock; long-press Win = send Win alone.
+
+## Settings (gear icon)
+Theme color + dark mode, Solid/Outline style, full screen, touch vibrations, show keyboard on start,
+mouse buttons (hidden/above/below), pointer + scroll speed, invert scroll, scroll bar, tap clicks.
+
+## Connection
+Connect screen (Bluetooth icon): Standard or Compatibility (BLE) mode, Fix connection (restart Bluetooth, reset connection).
+The notification shows the connection state with Disconnect and Quit buttons.
+Share text from any app to Bridge_BT to type it on the connected computer.
+Long-press the launcher icon for Keyboard / Touchpad / Connect shortcuts.
 
 ## Shortcuts
 Shortcuts tab -> "Edit" to change one, "+" to add one. Each shortcut is a key combo
@@ -30,7 +41,9 @@ Shortcuts tab -> "Edit" to change one, "+" to add one. Each shortcut is a key co
 - `hid/HidBridge.kt` - API the UI calls to send keys / mouse / media
 - `hid/Keys.kt` - HID usage tables and US-layout char mapping
 - `Shortcuts.kt` - editable shortcut model, defaults, persistence
-- `ui/` - Connect, Keyboard (QwertyKeyboard.kt), Touchpad, Shortcuts screens; Theme.kt holds style tokens
+- `hid/BleHidServer.kt` - Compatibility (BLE HID over GATT) mode
+- `AppSettings.kt` - all saved settings; `AppShortcuts.kt` - launcher shortcuts
+- `ui/` - Connect, Keyboard (QwertyKeyboard.kt), Touchpad, Settings, Shortcuts screens; Theme.kt holds colors/style
 
 ## Notes
 - Typing assumes the computer uses a US keyboard layout.
