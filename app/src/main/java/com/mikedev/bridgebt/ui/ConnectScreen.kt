@@ -3,6 +3,7 @@ package com.mikedev.bridgebt.ui
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.mikedev.bridgebt.AppSettings
+import com.mikedev.bridgebt.hid.ConnectionHelper
 import com.mikedev.bridgebt.hid.HidBridge
 import com.mikedev.bridgebt.hid.HidState
 
@@ -34,9 +38,17 @@ fun ConnectScreen(
     onRequestPermissions: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onRestartService: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val settings = LocalSettings.current
     val ctx = LocalContext.current
+
+    fun switchMode(mode: Int) {
+        if (settings.connectionMode == mode) return
+        settings.connectionMode = mode
+        if (state.serviceRunning) onRestartService()
+    }
 
     LaunchedEffect(state.registered) { if (state.registered) HidBridge.refreshBonded() }
 
@@ -82,6 +94,59 @@ fun ConnectScreen(
                             }
                             OutlinedButton(onClick = onStop) { Text("Stop") }
                         }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Connection mode", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = settings.connectionMode == AppSettings.MODE_STANDARD,
+                            onClick = { switchMode(AppSettings.MODE_STANDARD) },
+                            label = { Text("Standard") },
+                        )
+                        FilterChip(
+                            selected = settings.connectionMode == AppSettings.MODE_BLE,
+                            onClick = { switchMode(AppSettings.MODE_BLE) },
+                            label = { Text("Compatibility (BLE)") },
+                        )
+                    }
+                    Text(
+                        "Standard works on most devices with Android 9+ and is the most reliable. " +
+                            "Use Compatibility if your computer cannot connect in Standard mode. " +
+                            "You have to pair your devices again after switching the connection mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Fix connection", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "1. Make sure Bluetooth is on for both devices.\n" +
+                            "2. Remove the pairing on both devices, then pair again.\n" +
+                            "3. Disconnect any Bluetooth headset or speaker, and turn off WiFi if the cursor lags.\n" +
+                            "4. If it still fails, restart Bluetooth or switch the connection mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val ok = ConnectionHelper.restartBluetooth(ctx) { onRestartService() }
+                            if (!ok) {
+                                Toast.makeText(
+                                    ctx, "Turn Bluetooth off and on again in the settings", Toast.LENGTH_LONG
+                                ).show()
+                                ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }
+                        }) { Text("Restart Bluetooth") }
+                        OutlinedButton(onClick = onRestartService) { Text("Reset connection") }
                     }
                 }
             }

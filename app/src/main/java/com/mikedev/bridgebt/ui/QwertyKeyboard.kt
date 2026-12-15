@@ -1,7 +1,7 @@
 package com.mikedev.bridgebt.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,7 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,110 +37,106 @@ import com.mikedev.bridgebt.hid.Mod
 
 enum class KeyKind { CHAR, ACTION, MODIFIER, FUNCTION }
 
-/** One physical key. [shifted] is the label/char produced with Shift held (for the legend). */
+/** One physical key. [shifted] is the legend produced with Shift held. */
 private class KeyDef(
     val label: String,
     val usage: Int,
     val weight: Float = 1f,
     val kind: KeyKind = KeyKind.CHAR,
     val shifted: String? = null,
-    val mod: Int = 0, // non-zero => modifier key (HID modifier bit)
+    val mod: Int = 0,      // non-zero => modifier key (HID modifier bit)
+    val textSp: Int = 14,
 )
 
-private fun named(name: String, weight: Float = 1f, kind: KeyKind = KeyKind.FUNCTION, label: String = name) =
-    KeyDef(label, Keys.named.getValue(name), weight, kind)
+private fun k(label: String, shifted: String? = null, w: Float = 1f) =
+    KeyDef(label, Keys.named.getValue(label.uppercase()), w, KeyKind.CHAR, shifted)
 
-private fun ch(label: String, shifted: String? = null, weight: Float = 1f) =
-    KeyDef(label, Keys.named.getValue(label.uppercase()), weight, KeyKind.CHAR, shifted)
+private fun raw(label: String, usage: Int, shifted: String?, w: Float = 1f) =
+    KeyDef(label, usage, w, KeyKind.CHAR, shifted)
 
-private fun modKey(label: String, mod: Int, weight: Float) =
-    KeyDef(label, 0, weight, KeyKind.MODIFIER, mod = mod)
+private fun fn(name: String, label: String = name, w: Float = 1f, sp: Int = 12, kind: KeyKind = KeyKind.FUNCTION) =
+    KeyDef(label, Keys.named.getValue(name), w, kind, textSp = sp)
 
-private val rowFn = listOf(named("Esc")) + (1..12).map { named("F$it") } + named("Delete", label = "Del")
+private fun md(label: String, mod: Int, w: Float = 1f) =
+    KeyDef(label, 0, w, KeyKind.MODIFIER, mod = mod, textSp = 10)
 
-private val rowNum = listOf(
-    ch("`", "~"), ch("1", "!"), ch("2", "@"), ch("3", "#"), ch("4", "$"), ch("5", "%"),
-    ch("6", "^"), ch("7", "&"), ch("8", "*"), ch("9", "("), ch("0", ")"), ch("-", "_"), ch("=", "+"),
-    named("Backspace", 2f, KeyKind.ACTION, "⌫"),
+private fun letters(s: String) = s.map { k(it.toString()) }
+
+// ---- Layout (matches the reference app: 6 rows, no nav cluster) ----
+
+private val rowFn: List<KeyDef> =
+    listOf(fn("Esc", sp = 11)) + (1..12).map { fn("F$it", sp = 11) } + fn("Delete", "Del", sp = 11)
+
+private val rowNum: List<KeyDef> = listOf(
+    k("`", "~"), k("1", "!"), k("2", "@"), k("3", "#"), k("4", "$"), k("5", "%"),
+    k("6", "^"), k("7", "&"), k("8", "*"), k("9", "("), k("0", ")"), k("-", "_"), k("=", "+"),
+    fn("Backspace", "←", 1.7f, 16, KeyKind.ACTION),
 )
-private val rowQ = listOf(named("Tab", 1.5f, label = "Tab")) +
-    "qwertyuiop".map { ch(it.toString()) } +
-    listOf(ch("[", "{"), ch("]", "}"), ch("\\", "|", 1.5f))
-private val rowA = listOf(named("CapsLock", 1.8f, label = "Caps")) +
-    "asdfghjkl".map { ch(it.toString()) } +
-    listOf(ch(";", ":"), ch("'", "\""), named("Enter", 2.2f, KeyKind.ACTION, "Enter ⏎"))
-private val rowZ = listOf(modKey("Shift", Mod.SHIFT, 2.3f)) +
-    "zxcvbnm".map { ch(it.toString()) } +
-    listOf(ch(",", "<"), ch(".", ">"), ch("/", "?"), modKey("Shift", Mod.SHIFT, 2.7f))
-private val rowSpace = listOf(
-    modKey("Ctrl", Mod.CTRL, 1.4f), modKey("Win", Mod.GUI, 1.2f), modKey("Alt", Mod.ALT, 1.2f),
-    named("Space", 6f, KeyKind.CHAR, " "),
-    modKey("Alt", Mod.ALT, 1.2f), modKey("Ctrl", Mod.CTRL, 1.4f),
-    named("Left", 1f, label = "◀"), named("Up", 1f, label = "▲"),
-    named("Down", 1f, label = "▼"), named("Right", 1f, label = "▶"),
+
+private val rowQ: List<KeyDef> =
+    listOf(fn("Tab", w = 1.5f)) + letters("qwertyuiop") +
+        listOf(k("[", "{"), k("]", "}"), raw("\\", 49, "|"))
+
+private val rowA: List<KeyDef> =
+    listOf(fn("CapsLock", "Caps", 1.7f)) + letters("asdfghjkl") +
+        listOf(k(";", ":"), k("'", "\""), raw("#", 50, "~"))
+
+private val rowZ: List<KeyDef> =
+    listOf(md("Shift", Mod.SHIFT, 1.7f), raw("\\", 100, "|")) + letters("zxcvbnm") +
+        listOf(fn("Up", "↑", 1f, 16), k(",", "<"), k(".", ">"), k("/", "?"), md("Shift", Mod.SHIFT, 1.2f))
+
+private val rowSpace: List<KeyDef> = listOf(
+    md("Ctrl", Mod.CTRL), md("Win", Mod.GUI), md("Alt", Mod.ALT),
+    KeyDef(" ", Keys.named.getValue("Space"), 3.5f, KeyKind.CHAR),
+    md("Alt Gr", Mod.ALTGR),
+    fn("Left", "←", 1f, 16), fn("Down", "↓", 1f, 16), fn("Right", "→", 1f, 16),
+    fn("Enter", "Enter", 2.5f, 12, KeyKind.ACTION),
 )
-private val rowNav = listOf(
-    named("Insert", label = "Ins"), named("Home"), named("PgUp"), named("PgDn"), named("End"),
-    named("PrtSc"), named("ScrollLock", label = "ScrLk"), named("Pause"), named("Menu"),
-)
+
+private val allRows = listOf(rowFn, rowNum, rowQ, rowA, rowZ, rowSpace)
 
 private enum class Latch { OFF, ONCE, LOCKED }
 
 /**
- * Full-size QWERTY keyboard.
+ * Full PC keyboard.
  *  - Normal keys: key-down on touch, key-up on release (host does auto-repeat, multi-touch works).
- *  - Modifiers (Shift/Ctrl/Alt/Win): tap = applies to the next key, long-press = lock, tap again = off.
- *  - Win: long-press sends Win alone (Start menu / Spotlight-style launch).
+ *  - Shift/Ctrl/Alt/Alt Gr/Win: tap = next key only, long-press = lock, tap again = off.
+ *  - Win: long-press sends Win alone (Start menu).
  */
 @Composable
-fun QwertyKeyboard(modifier: Modifier = Modifier, showNavRow: Boolean = true) {
-    // One latch per HID modifier bit; both Shift keys share state, etc.
-    var shift by remember { mutableStateOf(Latch.OFF) }
-    var ctrl by remember { mutableStateOf(Latch.OFF) }
-    var alt by remember { mutableStateOf(Latch.OFF) }
-    var gui by remember { mutableStateOf(Latch.OFF) }
+fun QwertyKeyboard(modifier: Modifier = Modifier) {
+    val settings = LocalSettings.current
+    val ctx = LocalContext.current
+    val hapticsOn by rememberUpdatedState(settings.haptics)
+    val latches = remember { mutableStateMapOf<Int, Latch>() }
 
-    fun latchOf(mod: Int) = when (mod) {
-        Mod.SHIFT -> shift; Mod.CTRL -> ctrl; Mod.ALT -> alt; else -> gui
+    fun latchOf(m: Int): Latch = latches[m] ?: Latch.OFF
+    fun mods(): Int {
+        var r = 0
+        for ((m, l) in latches) if (l != Latch.OFF) r = r or m
+        return r
     }
-    fun setLatch(mod: Int, v: Latch) {
-        when (mod) { Mod.SHIFT -> shift = v; Mod.CTRL -> ctrl = v; Mod.ALT -> alt = v; else -> gui = v }
-    }
-    fun mods(): Int =
-        (if (shift != Latch.OFF) Mod.SHIFT else 0) or (if (ctrl != Latch.OFF) Mod.CTRL else 0) or
-            (if (alt != Latch.OFF) Mod.ALT else 0) or (if (gui != Latch.OFF) Mod.GUI else 0)
     fun consumeOneShots() {
-        if (shift == Latch.ONCE) shift = Latch.OFF
-        if (ctrl == Latch.ONCE) ctrl = Latch.OFF
-        if (alt == Latch.ONCE) alt = Latch.OFF
-        if (gui == Latch.ONCE) gui = Latch.OFF
+        val once = latches.filterValues { it == Latch.ONCE }.keys.toList()
+        once.forEach { latches.remove(it) }
     }
-
-    val view = LocalView.current
-    val modsState by rememberUpdatedState(mods())
 
     // Never leave a key stuck down on the host if we leave the screen mid-press.
     DisposableEffect(Unit) { onDispose { HidBridge.releaseAll() } }
 
-    val shiftOn = shift != Latch.OFF
-    val rows = buildList {
-        add(rowFn); add(rowNum); add(rowQ); add(rowA); add(rowZ); add(rowSpace)
-        if (showNavRow) add(rowNav)
-    }
+    val shiftOn = latchOf(Mod.SHIFT) != Latch.OFF
 
     BoxWithConstraints(modifier.fillMaxSize().padding(BridgeStyle.KeyboardPadding)) {
         val gap = BridgeStyle.KeyGap
-        // Shrink keys to fit short (landscape) screens: split available height across rows.
-        val rowH = ((maxHeight - gap * (rows.size - 1)) / rows.size).coerceAtMost(BridgeStyle.KeyHeight)
+        val rowH = ((maxHeight - gap * (allRows.size - 1)) / allRows.size).coerceAtMost(BridgeStyle.KeyHeight)
 
         Column(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            rows.forEachIndexed { idx, row ->
-                val isFnRow = idx == 0
+            allRows.forEachIndexed { idx, row ->
                 Row(
-                    Modifier.fillMaxWidth().height(if (isFnRow) rowH * 0.8f else rowH),
+                    Modifier.fillMaxWidth().height(if (idx == 0) rowH * 0.8f else rowH),
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     row.forEach { k ->
@@ -153,15 +150,15 @@ fun QwertyKeyboard(modifier: Modifier = Modifier, showNavRow: Boolean = true) {
                         }
                         KeyCap(
                             label = label,
-                            hint = if (!shiftOn) k.shifted else null,
+                            hint = if (!shiftOn && idx != 0) k.shifted else null,
                             kind = k.kind,
                             active = active,
+                            textSp = k.textSp,
                             modifier = Modifier.weight(k.weight),
-                            small = isFnRow || showNavRow && idx == rows.lastIndex,
                             onDown = {
                                 if (k.mod == 0) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    HidBridge.keyDown(k.usage, modsState)
+                                    Haptics.tap(ctx, hapticsOn)
+                                    HidBridge.keyDown(k.usage, mods())
                                 }
                             },
                             onUp = {
@@ -172,17 +169,17 @@ fun QwertyKeyboard(modifier: Modifier = Modifier, showNavRow: Boolean = true) {
                             },
                             onTap = {
                                 // Modifier keys only.
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                setLatch(k.mod, if (latchOf(k.mod) == Latch.OFF) Latch.ONCE else Latch.OFF)
+                                Haptics.tap(ctx, hapticsOn)
+                                latches[k.mod] = if (latchOf(k.mod) == Latch.OFF) Latch.ONCE else Latch.OFF
                             },
                             onLongPress = {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                Haptics.tap(ctx, hapticsOn, 25)
                                 if (k.mod == Mod.GUI) {
                                     // Win alone: tap the modifier by itself.
                                     HidBridge.pressKey(Mod.GUI, 0)
                                     consumeOneShots()
                                 } else {
-                                    setLatch(k.mod, Latch.LOCKED)
+                                    latches[k.mod] = Latch.LOCKED
                                 }
                             },
                         )
@@ -199,8 +196,8 @@ private fun RowScope.KeyCap(
     hint: String?,
     kind: KeyKind,
     active: Boolean,
+    textSp: Int,
     modifier: Modifier,
-    small: Boolean,
     onDown: () -> Unit,
     onUp: () -> Unit,
     onTap: () -> Unit,
@@ -212,12 +209,15 @@ private fun RowScope.KeyCap(
     val up by rememberUpdatedState(onUp)
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLongPress)
+    val shape = RoundedCornerShape(BridgeStyle.KeyRadius)
+    val border = BridgeStyle.border(active)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(BridgeStyle.KeyRadius))
+            .clip(shape)
             .background(BridgeStyle.keyColor(kind, pressed, active))
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .pointerInput(isMod) {
                 detectTapGestures(
                     onPress = {
@@ -233,17 +233,17 @@ private fun RowScope.KeyCap(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (hint != null && !small) {
+        if (hint != null) {
             Text(
                 hint,
                 fontSize = 9.sp,
                 color = BridgeStyle.keyContentColor(kind, active).copy(alpha = 0.55f),
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 1.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 3.dp, top = 1.dp),
             )
         }
         Text(
             label,
-            fontSize = if (small) 11.sp else BridgeStyle.KeyLabelSp.sp,
+            fontSize = textSp.sp,
             color = BridgeStyle.keyContentColor(kind, active),
             maxLines = 1,
             softWrap = false,
