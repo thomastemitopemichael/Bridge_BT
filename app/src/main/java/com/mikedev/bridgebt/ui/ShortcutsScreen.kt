@@ -112,7 +112,7 @@ fun ShortcutsScreen(modifier: Modifier = Modifier, vm: ShortcutsViewModel = view
 }
 
 @Composable
-private fun ShortcutDialog(
+internal fun ShortcutDialog(
     initial: Shortcut,
     exists: Boolean,
     onSave: (Shortcut) -> Unit,

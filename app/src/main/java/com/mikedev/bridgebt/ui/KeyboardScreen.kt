@@ -11,11 +11,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -58,12 +61,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikedev.bridgebt.hid.HidBridge
@@ -129,12 +134,40 @@ fun KeyboardScreen(modifier: Modifier = Modifier) {
                 ) { settings.fullScreen = !settings.fullScreen }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             when (mode) {
                 MODE_PHONE -> PhoneKeyboardPane(Modifier.fillMaxSize())
                 MODE_TEXT -> TextInputPane(Modifier.fillMaxSize())
-                else -> QwertyKeyboard()
+                else -> FullKeyboardPane(maxHeight)
             }
+        }
+    }
+}
+
+/**
+ * Full keyboard with the pinned-shortcut bar on top. In portrait the keyboard keeps its natural
+ * height and the spare space above it becomes a mouse area; in landscape the keyboard simply
+ * takes whatever is left under the bar.
+ */
+@Composable
+private fun FullKeyboardPane(availableHeight: Dp) {
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    Column(Modifier.fillMaxSize()) {
+        if (portrait) {
+            // Six key rows (the function row is 0.8 tall) plus gaps and padding.
+            val keyboardHeight = BridgeStyle.KeyHeight * 5.8f + BridgeStyle.KeyGap * 5 +
+                BridgeStyle.KeyboardPadding * 2
+            val spare = availableHeight - keyboardHeight - QuickBarHeight
+            if (spare >= 120.dp) {
+                MouseArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            QuickShortcutBar()
+            QwertyKeyboard(Modifier.height(keyboardHeight))
+        } else {
+            QuickShortcutBar()
+            QwertyKeyboard(Modifier.weight(1f))
         }
     }
 }
