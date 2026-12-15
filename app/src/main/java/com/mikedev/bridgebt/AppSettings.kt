@@ -30,6 +30,17 @@ internal class BoolPref(
     }
 }
 
+internal class StringPref(
+    private val p: SharedPreferences, private val key: String, def: String,
+) : ReadWriteProperty<Any?, String> {
+    private val s = mutableStateOf(p.getString(key, def) ?: def)
+    override fun getValue(thisRef: Any?, property: KProperty<*>): String = s.value
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {
+        s.value = value
+        p.edit().putString(key, value).apply()
+    }
+}
+
 internal class FloatPref(
     private val p: SharedPreferences, private val key: String, def: Float,
 ) : ReadWriteProperty<Any?, Float> {
@@ -52,6 +63,8 @@ class AppSettings private constructor(prefs: SharedPreferences) {
 
     // Keyboard
     var showKeyboardOnStart by BoolPref(prefs, "showKeyboardOnStart", false)
+    // Comma-separated ids of the shortcuts pinned above the keyboard (max 5).
+    var quickShortcuts by StringPref(prefs, "quickShortcuts", "")
 
     // Mouse
     var mouseButtons by IntPref(prefs, "mouseButtons", MOUSE_BTN_BOTTOM)
